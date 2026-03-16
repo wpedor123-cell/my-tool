@@ -474,6 +474,11 @@
               <div class="value" id="topCategory">—</div>
             </div>
           </div>
+          <div class="toolbar" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 15px;">
+            <button class="btn-light" id="exportBtn" type="button" style="flex:1;">匯出備份 (.txt)</button>
+            <button class="btn-light" id="importBtn" type="button" style="flex:1;">匯入資料</button>
+            <input type="file" id="importInput" style="display:none;" accept=".txt" />
+          </div>
         </section>
 
         <section class="panel" style="margin-top:22px;">
@@ -502,7 +507,7 @@
 
           <div style="margin-top: 12px;">
             <label for="contentInput">內容</label>
-            <textarea id="contentInput" placeholder="記下一句話、畫面或想法......"></textarea>
+            <textarea id="contentInput" placeholder="記下一句話、畫面或想法"></textarea>
           </div>
 
           <div class="grid-2" style="margin-top: 12px;">
@@ -661,7 +666,10 @@
       refreshReminderBtn: document.getElementById('refreshReminderBtn'),
       sentenceOnlyInput: document.getElementById('sentenceOnlyInput'),
       addSentenceBtn: document.getElementById('addSentenceBtn'),
-      themeDots: document.querySelectorAll('.theme-dot')
+      themeDots: document.querySelectorAll('.theme-dot'),
+      exportBtn: document.getElementById('exportBtn'),
+      importBtn: document.getElementById('importBtn'),
+      importInput: document.getElementById('importInput')
     };
 
     let entries = loadEntries();
@@ -669,6 +677,60 @@
     let currentPromptIndex = loadIndex(STORAGE_KEYS.promptIndex, 0);
     let currentReminderIndex = loadIndex(STORAGE_KEYS.reminderIndex, 0);
     let editingArticleNoteId = null;
+
+    function exportData() {
+      const data = {
+        entries: entries,
+        sentences: sentences,
+        version: 'v1',
+        exportedAt: new Date().toISOString()
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const dateStr = getTodayKey();
+      a.download = `靈感簿備份_${dateStr}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setStatus('資料已成功匯出為 .txt 備份檔案。');
+    }
+
+    function importData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      if (!confirm('匯入資料將會覆蓋您目前的靈感與句子庫，建議先執行「匯出備份」。確定要匯入嗎？')) {
+        event.target.value = '';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const content = e.target.result;
+          const parsed = JSON.parse(content);
+          
+          if (parsed && Array.isArray(parsed.entries) && Array.isArray(parsed.sentences)) {
+            entries = parsed.entries.map(normalizeEntry);
+            sentences = parsed.sentences.map(normalizeSentence);
+            saveEntries();
+            saveSentences();
+            renderAll();
+            setStatus('資料匯入成功！已還原所有靈感與句子。');
+          } else {
+            throw new Error('不正確的檔案格式');
+          }
+        } catch (err) {
+          console.error('Import failed:', err);
+          setStatus('匯入失敗：請確保檔案格式正確且未損壞。', true);
+        }
+        event.target.value = ''; // 重設以便下次點選
+      };
+      reader.readAsText(file);
+    }
 
     function setTheme(themeName) {
       // 移除舊主題
@@ -1126,6 +1188,11 @@
     els.filterCategory.addEventListener('change', renderEntries);
     els.sentenceSearchInput.addEventListener('input', renderSentences);
     els.addSentenceBtn.addEventListener('click', addSentence);
+
+    // 匯出與匯入事件
+    els.exportBtn.addEventListener('click', exportData);
+    els.importBtn.addEventListener('click', () => els.importInput.click());
+    els.importInput.addEventListener('change', importData);
 
     // 主題切換點擊事件
     els.themeDots.forEach(dot => {
